@@ -86,8 +86,57 @@
  new MutationObserver(()=>{readTheme();manualRender()}).observe(root,{attributes:true,attributeFilter:["data-theme","data-palette"]});
  document.addEventListener("portfolio-command-pause",ev=>{commandPause=!!ev.detail;cancelAnimationFrame(frame);frame=0;if(!commandPause){last=performance.now();schedule()}});
  document.addEventListener("portfolio-motion",ev=>{manualPause=!!ev.detail;cancelAnimationFrame(frame);frame=0;if(manualPause)current=target.map(p=>({...p}));manualRender()});syncCamera();schedule();
- const texts={ds:["Data Scientist in the making.","Turning data into insight.","Building predictive models."],ai:["Building intelligent systems.","Exploring computer vision.","Learning through machine learning."]};let index=0;const role=e("hero-role");
- if(!reduced)setInterval(()=>{if(manualPause||commandPause||document.body.classList.contains("intro-entrance"))return;const l=document.querySelector(".lens-btn.active")?.dataset.lens||"ds";index=(index+1)%texts[l].length;role.animate([{opacity:1,transform:"translateY(0)"},{opacity:.28,transform:"translateY(-5px)"}],{duration:180,fill:"forwards"}).finished.then(()=>{role.textContent=texts[l][index];role.animate([{opacity:.28,transform:"translateY(5px)"},{opacity:1,transform:"translateY(0)"}],{duration:300,fill:"forwards"})}).catch(()=>{})},4000);
+ // Lightweight character decoder: stagger each glyph's resolution, then restore real text.
+ const words={ds:["Data Scientist in the making.","Turning data into insight.","Building predictive models."],ai:["Building intelligent systems.","Exploring computer vision.","Learning through machine learning."]};
+ const role=e("hero-role"),glyphs="<>/\\[]{}?+=—_*#%";const jobs=new Map();let roleIndex=0,activeLens="ds",heroVisible=true;
+ const isMotionOff=()=>reduced||manualPause||commandPause||document.hidden;
+ function stopDecode(el,settle=true){
+  const job=jobs.get(el);if(!job)return;clearTimeout(job.timer);jobs.delete(el);
+  if(el.firstElementChild===job.cells[0]?.node&&settle)el.textContent=job.target;el.classList.remove("is-decoding");if(el===role)el.removeAttribute("aria-label")
+ }
+ function decode(el,target,{stagger=34,duration=760,startDelay=0,from=""}={}){
+  stopDecode(el,false);if(isMotionOff()){el.textContent=target;return}
+  const letters=Array.from(target),old=Array.from(from),cells=[],fragment=document.createDocumentFragment();
+  letters.forEach((letter,i)=>{const cell=document.createElement("span");cell.className="decode-cell";cell.textContent=letter;cell.setAttribute("aria-hidden","true");
+   if(letter===" "){cell.classList.add("decode-space")}else{
+    const same=old[i]===letter;cell.dataset.glyph=old[i]||glyphs[Math.floor(Math.random()*glyphs.length)];cell.classList.toggle("decode-dud",!same);if(same)cell.classList.add("decode-resolved");
+   }
+   cells.push({node:cell,letter,same:old[i]===letter});fragment.appendChild(cell);
+  });
+  el.replaceChildren(fragment);el.classList.add("is-decoding");if(el===role)el.setAttribute("aria-label",target);
+  let started=performance.now()+startDelay;
+  const job={target,cells,timer:0};jobs.set(el,job);
+  function tick(){
+   if(jobs.get(el)!==job)return;
+   if(el.firstElementChild!==cells[0]?.node){el.classList.remove("is-decoding");if(el===role)el.removeAttribute("aria-label");jobs.delete(el);return}
+   if(isMotionOff()){stopDecode(el,true);return}
+   const elapsed=performance.now()-started;
+   if(elapsed>=duration+(letters.length-1)*stagger){stopDecode(el,true);return}
+   for(let i=0;i<cells.length;i++){const c=cells[i];if(c.letter===" "||c.same)continue;const phase=elapsed-i*stagger;
+    if(phase>=duration){c.node.classList.add("decode-resolved");c.node.classList.remove("decode-dud")}
+    else if(phase>=0)c.node.dataset.glyph=glyphs[Math.floor(Math.random()*glyphs.length)];
+   }
+   job.timer=setTimeout(tick,40)
+  }
+  tick();
+ }
+ const finishDecodes=()=>{for(const el of [...jobs.keys()])stopDecode(el,true)};
+ function motionChanged(ev){if(ev.detail)finishDecodes()}
+ document.addEventListener("portfolio-motion",motionChanged);document.addEventListener("portfolio-command-pause",motionChanged);document.addEventListener("visibilitychange",()=>{if(document.hidden)finishDecodes()});
+ new IntersectionObserver(entries=>{heroVisible=entries[0].isIntersecting;if(!heroVisible)stopDecode(role,true)},{threshold:.03}).observe(role);
+ if(!reduced&&!manualPause){
+  const first=document.querySelector(".name-first .name-word"),lastName=document.querySelector(".name-last .name-word");
+  const intro=(el,delay)=>setTimeout(()=>{if(!isMotionOff())decode(el,el.textContent,{stagger:46,duration:440})},delay);
+  intro(first,430);intro(lastName,700);
+  setTimeout(()=>{if(!isMotionOff())decode(role,role.textContent,{stagger:17,duration:420})},1330);
+ }
+ if(!reduced)setInterval(()=>{
+  if(isMotionOff()||!heroVisible||document.body.classList.contains("intro-entrance"))return;
+  const nextLens=document.querySelector(".lens-btn.active")?.dataset.lens||"ds";
+  if(nextLens!==activeLens){activeLens=nextLens;roleIndex=0}
+  const previous=role.textContent;roleIndex=(roleIndex+1)%words[activeLens].length;
+  const target=words[activeLens][roleIndex];decode(role,target,{from:previous,stagger:17,duration:435});
+ },3600);
  setTimeout(()=>document.body.classList.remove("intro-entrance"),3200);
  function scroll(){document.body.classList.toggle("scrolled",scrollY>100)}addEventListener("scroll",scroll,{passive:true});scroll();
 })();

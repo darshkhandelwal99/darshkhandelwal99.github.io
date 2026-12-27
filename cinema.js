@@ -1,37 +1,92 @@
 "use strict";
 (function(){
- const canvas=document.getElementById("dataField"),ctx=canvas.getContext("2d"),label=document.getElementById("shapeCaption");if(!ctx)return;
- const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches,N=210,TAU=Math.PI*2;
- let mode="sphere",w=0,h=0,pr=1,angle=0,last=0,tx=0,ty=0,rx=0,ry=0,frame=0,visible=true,current=[],target=[],manualPause=false;
- const captions={sphere:"01 / Spherical projection",helix:"02 / Double helix",clusters:"03 / Clustered feature space"};
- function points(shape){let p=[];for(let i=0;i<N;i++){let x,y,z,f=i/(N-1);if(shape==="sphere"){const y0=1-2*f,a=i*Math.PI*(3-Math.sqrt(5)),r=Math.sqrt(1-y0*y0);x=Math.cos(a)*r;y=y0;z=Math.sin(a)*r}else if(shape==="helix"){const a=f*TAU*3+(i%2)*Math.PI;x=Math.cos(a)*.62;y=(f-.5)*2;z=Math.sin(a)*.62}else{const g=i%3,a=i*2.39996,rr=.35*Math.sqrt((i%19+1)/19);x=[-.63,.67,.05][g]+Math.cos(a)*rr;y=[-.36,-.35,.63][g]+Math.sin(a)*rr;z=Math.sin(i*1.73)*rr*1.4}p.push({x,y,z,g:shape==="clusters"?i%3:i%3})}return p}
- current=points(mode);target=points(mode);
- function fit(){const r=canvas.getBoundingClientRect();w=Math.max(1,r.width);h=Math.max(1,r.height);pr=Math.min(devicePixelRatio||1,1.75);canvas.width=Math.round(w*pr);canvas.height=Math.round(h*pr);ctx.setTransform(pr,0,0,pr,0,0);if(reduced||manualPause)draw(0)}
- function line(x,y,x2,y2,style,width=1){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x2,y2);ctx.strokeStyle=style;ctx.lineWidth=width;ctx.stroke()}
- function draw(t){if(!w||!h)return;const dt=Math.min(32,t-last||16);last=t;if(!reduced&&!manualPause){angle+=dt*.00030;rx+=(tx-rx)*.065;ry+=(ty-ry)*.065}
- const light=document.documentElement.dataset.theme==="light",green=light?"24,131,93":"129,233,195",lime=light?"89,132,42":"199,246,141",muted=light?"36,83,67":"147,190,180",palette=[green,lime,light?"51,102,131":"121,191,228"];
- ctx.clearRect(0,0,w,h);const scale=Math.min(w*.39,h*.43),cx=w/2,cy=h/2,rotY=angle+rx*.85,rotX=-.20+ry*.55;let projected=[];
- if(!reduced&&!manualPause){for(let i=0;i<N;i++)for(const k of ["x","y","z"])current[i][k]+=(target[i][k]-current[i][k])*.075}
- const gradient=ctx.createRadialGradient(cx,cy,0,cx,cy,scale*1.4);gradient.addColorStop(0,"rgba("+green+",.065)");gradient.addColorStop(1,"rgba("+green+",0)");ctx.fillStyle=gradient;ctx.fillRect(0,0,w,h);
- ctx.save();ctx.strokeStyle="rgba("+muted+",.19)";ctx.setLineDash([3,6]);ctx.beginPath();ctx.ellipse(cx,cy,scale*1.24,scale*1.24,0,0,TAU);ctx.stroke();ctx.restore();
- ctx.save();ctx.translate(cx,cy);ctx.rotate(angle*.45-.32);ctx.strokeStyle="rgba("+green+",.19)";ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(0,0,scale*1.32,scale*.67,0,0,TAU);ctx.stroke();
- ctx.rotate(1.47);ctx.strokeStyle="rgba("+lime+",.15)";ctx.beginPath();ctx.ellipse(0,0,scale*1.26,scale*.52,0,0,TAU);ctx.stroke();ctx.restore();
- const orbit=angle*1.6;const ox=cx+Math.cos(orbit)*scale*1.27,oy=cy+Math.sin(orbit)*scale*.55;
- ctx.beginPath();ctx.arc(ox,oy,3.8,0,TAU);ctx.fillStyle="rgba("+lime+",.9)";ctx.fill();ctx.beginPath();ctx.arc(ox,oy,8,0,TAU);ctx.strokeStyle="rgba("+lime+",.25)";ctx.stroke();
- line(cx-scale*1.35,cy,cx+scale*1.35,cy,"rgba("+muted+",.1)");line(cx,cy-scale*1.15,cx,cy+scale*1.15,"rgba("+muted+",.1)");
- for(let i=0;i<N;i++){const p=current[i],x1=p.x*Math.cos(rotY)+p.z*Math.sin(rotY),z1=-p.x*Math.sin(rotY)+p.z*Math.cos(rotY),y1=p.y*Math.cos(rotX)-z1*Math.sin(rotX),z2=p.y*Math.sin(rotX)+z1*Math.cos(rotX),pers=3.7/(3.7-z2);projected.push({x:cx+x1*scale*pers,y:cy+y1*scale*pers,z:z2,i,r:Math.max(.75,(z2+1.4)*1.35)})}
- for(let i=0;i<N;i++){const a=projected[i];for(const j of [i+1,i+13]){if(j>=N)continue;const b=projected[j],d=Math.hypot(current[i].x-current[j].x,current[i].y-current[j].y,current[i].z-current[j].z);if(d<.46)line(a.x,a.y,b.x,b.y,"rgba("+green+","+(.065+Math.max(0,(a.z+b.z)/2)*.16)+")",.75)}}
- projected.sort((a,b)=>a.z-b.z);for(const p of projected){const col=mode==="clusters"?palette[p.i%3]:(p.i%11===0?lime:green),alpha=.32+(p.z+1.15)*.26;ctx.fillStyle="rgba("+col+","+Math.max(.14,Math.min(.96,alpha))+")";ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,TAU);ctx.fill();if(p.i%18===0&&p.z>.2){ctx.beginPath();ctx.arc(p.x,p.y,p.r+4,0,TAU);ctx.strokeStyle="rgba("+col+",.30)";ctx.stroke()}}
- if(!reduced&&!manualPause&&visible)frame=requestAnimationFrame(draw);else frame=0
+ const root=document.documentElement,canvas=document.getElementById("dataField"),ctx=canvas.getContext("2d"),label=document.getElementById("shapeCaption");if(!ctx)return;
+ const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches,N=210,TAU=Math.PI*2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+ const scenes={
+  sphere:{name:"Spherical projection",hint:"Spherical point cloud · drag to orbit"},
+  helix:{name:"Double helix",hint:"Double helix · drag to orbit"},
+  clusters:{name:"Clustered feature space",hint:"Synthetic clusters · drag to orbit"},
+  surface:{name:"3D feature surface",hint:"Illustrative function surface · drag to orbit"},
+  network:{name:"Neural network",hint:"Illustrative signal flow, not a trained model"}
+ };
+ let mode="sphere",w=0,h=0,pr=1,autoYaw=0,manualYaw=0,manualPitch=0,last=0,hoverX=0,hoverY=0,rx=0,ry=0,frame=0,visible=true,current=[],target=[],manualPause=false,orbitEnabled=true,zoom=1,drag=null,phase=0,edges=[],themeColors=null;
+ const e=id=>document.getElementById(id);
+ function buildScene(shape){let pts=[],links=[];
+ if(shape==="network"){
+  const sizes=[4,7,7,4],offsets=[];let n=0;
+  sizes.forEach((count,l)=>{offsets.push(n);for(let i=0;i<count;i++){const y=(i-(count-1)/2)*(.30-(count-4)*.018),z=Math.sin(i*Math.PI*.72)*.19;pts.push({x:(l-1.5)*.68,y,z,g:l});n++}});
+  for(let l=0;l<3;l++)for(let i=0;i<sizes[l];i++)for(let j=0;j<sizes[l+1];j++)links.push({a:offsets[l]+i,b:offsets[l+1]+j,g:l});
+ }else if(shape==="surface"){
+  const rows=14,cols=15;
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){let x=(c/(cols-1)*2-1)*1.03,z=(r/(rows-1)*2-1)*1.03,y=.36*Math.sin(x*3.4)*Math.cos(z*3.1)+.18*Math.cos((x+z)*4.5);pts.push({x,y,z,g:r%3});const i=r*cols+c;if(c>0)links.push({a:i-1,b:i,g:r%3});if(r>0)links.push({a:i-cols,b:i,g:r%3})}
+ }else{
+  for(let i=0;i<N;i++){let x,y,z,f=i/(N-1),g=i%3;
+   if(shape==="sphere"){const y0=1-2*f,a=i*Math.PI*(3-Math.sqrt(5)),r=Math.sqrt(1-y0*y0);x=Math.cos(a)*r;y=y0;z=Math.sin(a)*r}
+   else if(shape==="helix"){const a=f*TAU*3+(i%2)*Math.PI;x=Math.cos(a)*.62;y=(f-.5)*2;z=Math.sin(a)*.62;g=i%2}
+   else {const a=i*2.39996,rr=.35*Math.sqrt((i%19+1)/19);x=[-.63,.67,.05][g]+Math.cos(a)*rr;y=[-.36,-.35,.63][g]+Math.sin(a)*rr;z=Math.sin(i*1.73)*rr*1.4}
+   pts.push({x,y,z,g})
+  }
+  for(let i=0;i<pts.length;i++)for(const j of (shape==="helix"?[i+2,i+4]:shape==="clusters"?[i+3,i+6]:[i+1,i+13])){if(j>=pts.length)continue;const p=pts[i],q=pts[j];if(Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z)<.46)links.push({a:i,b:j,g:p.g})}
  }
- const observer=new ResizeObserver(fit);observer.observe(canvas);fit();
- const intersection=new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;if(!visible){cancelAnimationFrame(frame);frame=0}else if(!reduced&&!manualPause&&!frame){frame=requestAnimationFrame(draw)}},{threshold:0.03});intersection.observe(canvas);
- canvas.addEventListener("pointermove",e=>{const r=canvas.getBoundingClientRect();tx=(e.clientX-r.left)/r.width*2-1;ty=(e.clientY-r.top)/r.height*2-1});canvas.addEventListener("pointerleave",()=>{tx=ty=0});
- document.querySelectorAll("[data-shape]").forEach(b=>b.addEventListener("click",()=>{mode=b.dataset.shape;target=points(mode);label.textContent=captions[mode];document.getElementById("hudMode").textContent=mode.toUpperCase();document.querySelectorAll("[data-shape]").forEach(x=>{x.classList.toggle("active",x===b);x.setAttribute("aria-pressed",String(x===b))});if(reduced||manualPause){current=target.map(p=>({...p}));draw(0)}}));
- if(!reduced)frame=requestAnimationFrame(draw);new MutationObserver(()=>{if(reduced||manualPause)draw(0)}).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
- const texts={ds:["Data Scientist in the making.","Turning data into insight.","Building predictive models."],ai:["Building intelligent systems.","Exploring computer vision.","Learning through machine learning."]};let index=0;const role=document.getElementById("hero-role");
- if(!reduced){setInterval(()=>{if(manualPause)return;const l=document.querySelector(".lens-btn.active")?.dataset.lens||"ds";index=(index+1)%texts[l].length;role.animate([{opacity:1,transform:"translateY(0)"},{opacity:.28,transform:"translateY(-5px)"}],{duration:180,fill:"forwards"}).finished.then(()=>{role.textContent=texts[l][index];role.animate([{opacity:.28,transform:"translateY(5px)"},{opacity:1,transform:"translateY(0)"}],{duration:300,fill:"forwards"})}).catch(()=>{})},4000)}
- document.addEventListener("portfolio-motion",ev=>{manualPause=!!ev.detail;cancelAnimationFrame(frame);frame=0;if(!manualPause&&!reduced&&visible){last=0;frame=requestAnimationFrame(draw)}else{current=target.map(p=>({...p}));draw(0)}});
+ return{pts,links}}
+ function rgb(hex,fallback){const s=hex.trim();if(/^#[0-9a-f]{6}$/i.test(s))return [1,3,5].map(i=>parseInt(s.slice(i,i+2),16)).join(",");const m=s.match(/rgba?\(\s*([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)/i);return m?m.slice(1,4).join(","):fallback}
+ function readTheme(){const c=getComputedStyle(root),light=root.dataset.theme==="light";themeColors={a:rgb(c.getPropertyValue("--accent"),"129,233,195"),b:rgb(c.getPropertyValue("--accent2"),"199,246,141"),muted:rgb(c.getPropertyValue("--muted"),"160,175,180"),third:light?"57,113,150":"120,188,240"}}
+ const rgba=(c,a)=>"rgba("+c+","+clamp(a,0,1)+")";
+ function fit(){const r=canvas.getBoundingClientRect();w=Math.max(1,r.width);h=Math.max(1,r.height);pr=Math.min(devicePixelRatio||1,1.75);canvas.width=Math.round(w*pr);canvas.height=Math.round(h*pr);ctx.setTransform(pr,0,0,pr,0,0);render(performance.now(),false)}
+ function line(a,b,color,width=1){ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke()}
+ function project(p,scale,cx,cy,yaw,pitch){const c=Math.cos(yaw),s=Math.sin(yaw),x=p.x*c+p.z*s,z=-p.x*s+p.z*c,cp=Math.cos(pitch),sp=Math.sin(pitch),y=p.y*cp-z*sp,zz=p.y*sp+z*cp,pers=3.7/(3.7-zz);return{x:cx+x*scale*pers,y:cy+y*scale*pers,z:zz,g:p.g,pers}}
+ function render(t,animate){
+  if(!w||!h)return;const dt=Math.min(34,t-last||16);last=t;const moving=animate&&!reduced&&!manualPause;
+  if(moving){if(orbitEnabled&&!drag)autoYaw+=dt*.00035;phase+=dt*.001;rx+=(hoverX-rx)*.07;ry+=(hoverY-ry)*.07;
+   for(let i=0;i<target.length;i++)for(const k of ["x","y","z"])current[i][k]+=(target[i][k]-current[i][k])*.09
+  }
+  const col=themeColors||{a:"129,233,195",b:"199,246,141",muted:"156,169,167",third:"120,188,240"},C=[col.a,col.b,col.third,col.a],cx=w/2,cy=h/2;
+  const base=mode==="network"?Math.min(w*.36,h*.62):mode==="surface"?Math.min(w*.39,h*.45):Math.min(w*.39,h*.43),scale=base*zoom;
+  const netYaw=mode==="network"?Math.sin(autoYaw*.9)*.57:autoYaw, yaw=manualYaw+netYaw+rx*.47,pitch=manualPitch+(mode==="surface"?-.62:-.18)+ry*.27;
+  ctx.clearRect(0,0,w,h);
+  const gradient=ctx.createRadialGradient(cx,cy,0,cx,cy,Math.max(1,scale*1.6));gradient.addColorStop(0,rgba(col.a,.09));gradient.addColorStop(1,rgba(col.a,0));ctx.fillStyle=gradient;ctx.fillRect(0,0,w,h);
+  // Context lines, separate from the actual projected nodes.
+  line({x:cx-scale*1.45,y:cy},{x:cx+scale*1.45,y:cy},rgba(col.muted,.11));
+  line({x:cx,y:cy-scale*1.25},{x:cx,y:cy+scale*1.25},rgba(col.muted,.11));
+  if(mode==="sphere"||mode==="helix"){ctx.save();ctx.translate(cx,cy);ctx.rotate(autoYaw*.45-.32);ctx.strokeStyle=rgba(col.a,.19);ctx.beginPath();ctx.ellipse(0,0,scale*1.28,scale*.66,0,0,TAU);ctx.stroke();ctx.rotate(1.47);ctx.strokeStyle=rgba(col.b,.15);ctx.beginPath();ctx.ellipse(0,0,scale*1.26,scale*.53,0,0,TAU);ctx.stroke();ctx.restore()}
+  const projected=current.map((orig,i)=>{let p=orig;if(mode==="surface"&&moving)p={...orig,y:orig.y+.035*Math.sin(phase*1.1+orig.x*5+orig.z*2)};return {...project(p,scale,cx,cy,yaw,pitch),i}});
+  for(let i=0;i<edges.length;i++){const l=edges[i],a=projected[l.a],b=projected[l.b];if(!a||!b)continue;
+   let opacity=mode==="network"?.10:mode==="surface"?.30:.055+Math.max(0,(a.z+b.z)/2)*.13;
+   line(a,b,rgba(mode==="network"?C[l.g%4]:col.a,opacity),mode==="surface"?.9:.72);
+   if(mode==="network"&&i%11===0){const u=(phase*.72+i*.13)%1,x=a.x+(b.x-a.x)*u,y=a.y+(b.y-a.y)*u;ctx.beginPath();ctx.arc(x,y,2.5,0,TAU);ctx.fillStyle=rgba(C[l.g],.92);ctx.fill()}
+  }
+  projected.sort((a,b)=>a.z-b.z);
+  for(const p of projected){
+   const special=mode==="network",color=mode==="clusters"||special?C[p.g%4]:(p.i%11===0?col.b:col.a),r=special?clamp(4.5*p.pers,3.5,7):Math.max(.8,(p.z+1.4)*1.35)*Math.min(zoom,1.5),alpha=special?.98:clamp(.34+(p.z+1.15)*.24,.22,.96);
+   if(special){const glow=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,r*3);glow.addColorStop(0,rgba(color,.4));glow.addColorStop(1,rgba(color,0));ctx.fillStyle=glow;ctx.beginPath();ctx.arc(p.x,p.y,r*3,0,TAU);ctx.fill()}
+   ctx.fillStyle=rgba(color,alpha);ctx.beginPath();ctx.arc(p.x,p.y,r,0,TAU);ctx.fill();
+   if(special||(p.i%18===0&&p.z>.2)){ctx.beginPath();ctx.arc(p.x,p.y,r+(special?3.2:4),0,TAU);ctx.strokeStyle=rgba(color,special?.45:.27);ctx.stroke()}
+  }
+  if(mode==="network"&&Math.abs(yaw)<1){ctx.font="10px monospace";ctx.textAlign="center";const names=["INPUT","HIDDEN","HIDDEN","OUTPUT"];for(let i=0;i<4;i++){let p=project({x:(i-1.5)*.68,y:-1.01,z:0},scale,cx,cy,yaw,pitch);ctx.fillStyle=rgba(col.muted,.85);ctx.fillText(names[i],p.x,Math.max(12,p.y-2))}}
+ }
+ function schedule(){if(!frame&&!manualPause&&!reduced&&visible)frame=requestAnimationFrame(t=>{frame=0;render(t,true);schedule()})}
+ function manualRender(){render(performance.now(),false);schedule()}
+ function setShape(shape){if(!scenes[shape])return;mode=shape;const scene=buildScene(shape);edges=scene.links;const old=current;target=scene.pts;current=target.map((p,i)=>{const from=old.length?old[Math.min(old.length-1,Math.floor(i*old.length/target.length))]:p;return{x:from.x,y:from.y,z:from.z,g:p.g}});manualYaw=0;manualPitch=0;autoYaw=0;zoom=1;
+  if(reduced||manualPause)current=target.map(p=>({...p}));
+  label.textContent=scenes[shape].name;e("hudMode").textContent=shape==="network"?"NEURAL NET":shape.toUpperCase();e("nodeCount").textContent=target.length;e("fieldHint").textContent=scenes[shape].hint;document.querySelectorAll("[data-shape]").forEach(b=>{let on=b.dataset.shape===shape;b.classList.toggle("active",on);b.setAttribute("aria-pressed",String(on))});syncCamera();manualRender()
+ }
+ function syncCamera(){e("zoomValue").textContent=Math.round(zoom*100)+"%";e("zoomIn").disabled=zoom>=1.5;e("zoomOut").disabled=zoom<=.7;e("orbitToggle").textContent=orbitEnabled?"Orbit on":"Orbit off";e("orbitToggle").setAttribute("aria-label",orbitEnabled?"Stop automatic orbit":"Start automatic orbit");e("orbitToggle").setAttribute("aria-pressed",String(orbitEnabled))}
+ function adjustZoom(mult){zoom=clamp(Math.round((zoom+mult)*100)/100,.7,1.5);syncCamera();manualRender()}
+ function reset(){manualYaw=0;manualPitch=0;autoYaw=0;zoom=1;rx=ry=hoverX=hoverY=0;syncCamera();manualRender()}
+ canvas.addEventListener("pointerdown",ev=>{if(ev.button!==0&&ev.pointerType==="mouse")return;drag={id:ev.pointerId,x:ev.clientX,y:ev.clientY};canvas.setPointerCapture(ev.pointerId);canvas.classList.add("dragging")});
+ canvas.addEventListener("pointermove",ev=>{const rect=canvas.getBoundingClientRect();if(drag&&drag.id===ev.pointerId){manualYaw+=(ev.clientX-drag.x)*.009;manualPitch=clamp(manualPitch+(ev.clientY-drag.y)*.006,-1.25,1.25);drag.x=ev.clientX;drag.y=ev.clientY;manualRender()}else if(ev.pointerType==="mouse"){hoverX=(ev.clientX-rect.left)/rect.width*2-1;hoverY=(ev.clientY-rect.top)/rect.height*2-1}});
+ function release(ev){if(drag&&drag.id===ev.pointerId){drag=null;canvas.classList.remove("dragging");if(canvas.hasPointerCapture(ev.pointerId))canvas.releasePointerCapture(ev.pointerId)}}canvas.addEventListener("pointerup",release);canvas.addEventListener("pointercancel",release);canvas.addEventListener("pointerleave",()=>{hoverX=hoverY=0});
+ canvas.addEventListener("keydown",ev=>{let handled=true;switch(ev.key){case "ArrowLeft":manualYaw-=.19;break;case "ArrowRight":manualYaw+=.19;break;case "ArrowUp":manualPitch=clamp(manualPitch-.15,-1.25,1.25);break;case "ArrowDown":manualPitch=clamp(manualPitch+.15,-1.25,1.25);break;case "+":case "=":adjustZoom(.1);break;case "-":adjustZoom(-.1);break;case "r":case "R":reset();break;default:handled=false}if(handled){ev.preventDefault();manualRender()}});
+ e("zoomIn").addEventListener("click",()=>adjustZoom(.1));e("zoomOut").addEventListener("click",()=>adjustZoom(-.1));e("resetCamera").addEventListener("click",reset);e("orbitToggle").addEventListener("click",()=>{orbitEnabled=!orbitEnabled;syncCamera();manualRender()});
+ document.querySelectorAll("[data-shape]").forEach(b=>b.addEventListener("click",()=>setShape(b.dataset.shape)));
+ function setPalette(name){if(!["mint","violet","amber"].includes(name))name="mint";root.dataset.palette=name;try{localStorage.setItem("dk-palette",name)}catch{}document.querySelectorAll("[data-palette]").forEach(b=>{if(b.tagName!=="BUTTON")return;let on=b.dataset.palette===name;b.classList.toggle("active",on);b.setAttribute("aria-pressed",String(on))});readTheme();manualRender()}
+ document.querySelectorAll(".palette-swatch").forEach(b=>b.addEventListener("click",()=>setPalette(b.dataset.palette)));let stored="mint";try{stored=localStorage.getItem("dk-palette")||"mint"}catch{}setPalette(stored);readTheme();
+ const scene=buildScene(mode);current=scene.pts.map(p=>({...p}));target=scene.pts;edges=scene.links;fit();new ResizeObserver(fit).observe(canvas);
+ new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;if(!visible){cancelAnimationFrame(frame);frame=0}else schedule()},{threshold:.03}).observe(canvas);
+ new MutationObserver(()=>{readTheme();manualRender()}).observe(root,{attributes:true,attributeFilter:["data-theme","data-palette"]});
+ document.addEventListener("portfolio-motion",ev=>{manualPause=!!ev.detail;cancelAnimationFrame(frame);frame=0;if(manualPause)current=target.map(p=>({...p}));manualRender()});syncCamera();schedule();
+ const texts={ds:["Data Scientist in the making.","Turning data into insight.","Building predictive models."],ai:["Building intelligent systems.","Exploring computer vision.","Learning through machine learning."]};let index=0;const role=e("hero-role");
+ if(!reduced)setInterval(()=>{if(manualPause||document.body.classList.contains("intro-entrance"))return;const l=document.querySelector(".lens-btn.active")?.dataset.lens||"ds";index=(index+1)%texts[l].length;role.animate([{opacity:1,transform:"translateY(0)"},{opacity:.28,transform:"translateY(-5px)"}],{duration:180,fill:"forwards"}).finished.then(()=>{role.textContent=texts[l][index];role.animate([{opacity:.28,transform:"translateY(5px)"},{opacity:1,transform:"translateY(0)"}],{duration:300,fill:"forwards"})}).catch(()=>{})},4000);
  setTimeout(()=>document.body.classList.remove("intro-entrance"),3200);
  function scroll(){document.body.classList.toggle("scrolled",scrollY>100)}addEventListener("scroll",scroll,{passive:true});scroll();
 })();

@@ -151,21 +151,11 @@ body:has(#commandDialog[open]) > :not(dialog),body:has(#commandDialog[open]) > :
 @keyframes command-enter{from{opacity:.7;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:420px){#commandDialog[open]{gap:8px;max-height:85dvh;padding:14px}#commandDialog .palette-footer{font-size:10px}}
 
-/* Character decoding: final glyphs keep their natural widths during the effect. */
-.cinema-title .decode-cell,#hero-role .decode-cell{position:relative;display:inline-block;color:transparent;background:none;-webkit-text-fill-color:transparent;animation:none;letter-spacing:inherit;line-height:inherit;vertical-align:baseline}
-.cinema-title .decode-cell::after,#hero-role .decode-cell::after{content:attr(data-glyph);position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);opacity:.56;-webkit-text-fill-color:currentColor;font-weight:inherit;pointer-events:none}
-.cinema-title .decode-cell.decode-resolved,#hero-role .decode-cell.decode-resolved{color:var(--text);-webkit-text-fill-color:currentColor}
-.cinema-title .name-last .decode-cell.decode-resolved{color:var(--accent)}
-.cinema-title .decode-cell.decode-resolved::after,#hero-role .decode-cell.decode-resolved::after,.decode-cell.decode-space::after{display:none}
+
+/* The changing role alone uses the decoder; the name retains the original flowing entrance. */
+#hero-role .decode-cell{position:relative;display:inline-block;color:transparent;background:none;-webkit-text-fill-color:transparent;animation:none;letter-spacing:inherit;line-height:inherit;vertical-align:baseline}
+#hero-role .decode-cell::after{content:attr(data-glyph);position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);opacity:.56;-webkit-text-fill-color:currentColor;font-weight:inherit;pointer-events:none}
+#hero-role .decode-cell.decode-resolved{color:var(--text);-webkit-text-fill-color:currentColor}
+#hero-role .decode-cell.decode-resolved::after,#hero-role .decode-cell.decode-space::after{display:none}
 #hero-role .decode-cell.decode-space{white-space:pre}
 #hero-role.is-decoding{color:var(--text)}
-.intro-entrance .cinema-kicker{animation:decode-intro .65s .12s var(--curve) both}
-.intro-entrance .name-first .name-word{animation:decode-intro .68s .38s var(--curve) both}
-.intro-entrance .name-last .name-word{animation:decode-intro .75s .67s var(--curve) both,hero-gradient 8s 1.6s ease-in-out infinite}
-.intro-entrance .rotating-role{animation:decode-intro .7s 1.32s var(--curve) both}
-@keyframes decode-intro{from{opacity:0;translate:0 13px;filter:blur(7px)}to{opacity:1;translate:0 0;filter:blur(0)}}
-@media(prefers-reduced-motion:reduce){.intro-entrance .cinema-kicker,.intro-entrance .name-word,.intro-entrance .rotating-role{animation:none!important}}
-
-/* Only the name uses mixed Devanagari and Roman characters during decoding. */
-.cinema-title .decode-cell.decode-dud::after{font-family:"Noto Sans Devanagari","Nirmala UI","Mangal",system-ui,sans-serif;font-weight:700;font-size:.82em;letter-spacing:0;color:var(--accent);opacity:.78}
-.cinema-title .name-first .decode-cell.decode-dud::after{color:var(--text);opacity:.72}

@@ -94,12 +94,12 @@
   const job=jobs.get(el);if(!job)return;clearTimeout(job.timer);jobs.delete(el);
   if(el.firstElementChild===job.cells[0]?.node&&settle)el.textContent=job.target;el.classList.remove("is-decoding");if(el===role)el.removeAttribute("aria-label")
  }
- function decode(el,target,{stagger=34,duration=760,startDelay=0,from="",alphabet=glyphs}={}){
+ function decode(el,target,{stagger=34,duration=760,startDelay=0,from=""}={}){
   stopDecode(el,false);if(isMotionOff()){el.textContent=target;return}
   const letters=Array.from(target),old=Array.from(from),cells=[],fragment=document.createDocumentFragment();
   letters.forEach((letter,i)=>{const cell=document.createElement("span");cell.className="decode-cell";cell.textContent=letter;cell.setAttribute("aria-hidden","true");
    if(letter===" "){cell.classList.add("decode-space")}else{
-    const same=old[i]===letter;cell.dataset.glyph=old[i]||alphabet[Math.floor(Math.random()*alphabet.length)];cell.classList.toggle("decode-dud",!same);if(same)cell.classList.add("decode-resolved");
+    const same=old[i]===letter;cell.dataset.glyph=old[i]||glyphs[Math.floor(Math.random()*glyphs.length)];cell.classList.toggle("decode-dud",!same);if(same)cell.classList.add("decode-resolved");
    }
    cells.push({node:cell,letter,same:old[i]===letter});fragment.appendChild(cell);
   });
@@ -114,7 +114,7 @@
    if(elapsed>=duration+(letters.length-1)*stagger){stopDecode(el,true);return}
    for(let i=0;i<cells.length;i++){const c=cells[i];if(c.letter===" "||c.same)continue;const phase=elapsed-i*stagger;
     if(phase>=duration){c.node.classList.add("decode-resolved");c.node.classList.remove("decode-dud")}
-    else if(phase>=0)c.node.dataset.glyph=alphabet[Math.floor(Math.random()*alphabet.length)];
+    else if(phase>=0)c.node.dataset.glyph=glyphs[Math.floor(Math.random()*glyphs.length)];
    }
    job.timer=setTimeout(tick,40)
   }
@@ -125,10 +125,6 @@
  document.addEventListener("portfolio-motion",motionChanged);document.addEventListener("portfolio-command-pause",motionChanged);document.addEventListener("visibilitychange",()=>{if(document.hidden)finishDecodes()});
  new IntersectionObserver(entries=>{heroVisible=entries[0].isIntersecting;if(!heroVisible)stopDecode(role,true)},{threshold:.03}).observe(role);
  if(!reduced&&!manualPause){
-  const first=document.querySelector(".name-first .name-word"),lastName=document.querySelector(".name-last .name-word");
-  const nameAlphabet=Array.from("अआइईउएकखगघचछजझटठडढतथदधनपफबभमयरलवशषसहABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz");
-  const intro=(el,delay)=>setTimeout(()=>{if(!isMotionOff())decode(el,el.textContent,{stagger:55,duration:710,alphabet:nameAlphabet})},delay);
-  intro(first,430);intro(lastName,700);
   setTimeout(()=>{if(!isMotionOff())decode(role,role.textContent,{stagger:17,duration:420})},1330);
  }
  if(!reduced)setInterval(()=>{

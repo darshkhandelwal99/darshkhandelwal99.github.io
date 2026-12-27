@@ -32,5 +32,6 @@
  const texts={ds:["Data Scientist in the making.","Turning data into insight.","Building predictive models."],ai:["Building intelligent systems.","Exploring computer vision.","Learning through machine learning."]};let index=0;const role=document.getElementById("hero-role");
  if(!reduced){setInterval(()=>{if(manualPause)return;const l=document.querySelector(".lens-btn.active")?.dataset.lens||"ds";index=(index+1)%texts[l].length;role.animate([{opacity:1,transform:"translateY(0)"},{opacity:.28,transform:"translateY(-5px)"}],{duration:180,fill:"forwards"}).finished.then(()=>{role.textContent=texts[l][index];role.animate([{opacity:.28,transform:"translateY(5px)"},{opacity:1,transform:"translateY(0)"}],{duration:300,fill:"forwards"})}).catch(()=>{})},4000)}
  document.addEventListener("portfolio-motion",ev=>{manualPause=!!ev.detail;cancelAnimationFrame(frame);frame=0;if(!manualPause&&!reduced&&visible){last=0;frame=requestAnimationFrame(draw)}else{current=target.map(p=>({...p}));draw(0)}});
+ setTimeout(()=>document.body.classList.remove("intro-entrance"),3200);
  function scroll(){document.body.classList.toggle("scrolled",scrollY>100)}addEventListener("scroll",scroll,{passive:true});scroll();
 })();

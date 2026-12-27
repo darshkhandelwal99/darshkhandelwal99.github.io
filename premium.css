@@ -124,3 +124,29 @@ html[data-palette=amber][data-theme=light]{--bg:#fff9ee;--surface:#fffcf5;--surf
 @media(max-width:760px){.rc-shell{padding-inline:17px}.rc-top-inner{min-height:63px;gap:8px}.rc-brand-name{display:none}.rc-mode{font-size:11px;padding:7px 9px}.rc-mode .icon{width:17px;height:17px}.rc-back{font-size:11px;padding:8px}.rc-hero{grid-template-columns:1fr;gap:12px;padding:25px 0 22px}.rc-hero-actions{align-items:flex-start}.rc-buttons{justify-content:flex-start}.rc-buttons .primary,.rc-buttons .secondary{font-size:12px;padding:10px 12px}.rc-status{min-height:0;text-align:left}.rc-status:empty{display:none}.rc-subtitle{font-size:13px}.rc-grid{grid-template-columns:1fr;gap:12px}.rc-middle{gap:12px}.rc-card{padding:18px}.rc-card-title{margin-bottom:13px}.rc-credential-list{display:block}.rc-credential:last-child{border-bottom:0}.rc-footer{flex-direction:column;align-items:flex-start}.rc-bottom{padding:18px 0}.rc-bottom .secondary{font-size:13px;padding:10px 12px}}
 @media(max-width:360px){.rc-top-actions{gap:5px}.rc-back{font-size:10px}.rc-mode{font-size:10px;padding:6px}.rc-card{padding:14px}.rc-project{gap:7px}.rc-metric{min-width:80px;padding:7px}.rc-metric strong{font-size:22px}}
 @media print{.recruiter-page .rc-top,.recruiter-page .rc-bottom,.recruiter-page .rc-hero-actions{display:none!important}.recruiter-page main{display:block!important}.recruiter-page .rc-grid{display:block}.recruiter-page .rc-card{break-inside:avoid;box-shadow:none;margin-bottom:8px}}
+
+/* Keep header controls on one line at real laptop widths and browser zoom levels. */
+.top .top-inner{max-width:1480px;gap:clamp(8px,1.1vw,18px);padding-inline:clamp(12px,2vw,28px)}
+.top .logo{flex:0 0 auto;gap:9px}
+.top .brand-name{max-width:105px}
+.top .top-menu{flex:0 0 auto;gap:clamp(8px,1.15vw,19px);white-space:nowrap}
+.top .top-right{flex:0 0 auto;flex-wrap:nowrap;gap:8px;white-space:nowrap}
+.top .top-right>*{flex-shrink:0;min-height:40px}
+.top .top-right [data-action="resume"]{white-space:nowrap}
+@media(max-width:1440px){.top .top-right .command-trigger kbd{display:none}.top .top-menu{gap:11px}.top .top-right{gap:6px}}
+@media(max-width:1250px){.top .top-right .command-trigger span:not(.icon),.top .recruiter-top-label,.top .feedback-label{display:none}.top .top-right .command-trigger,.top .recruiter-top{width:40px;height:40px;padding:8px;justify-content:center}.top .top-menu{gap:8px}}
+@media(max-width:1020px){.top .brand-name{display:none}.top .top-menu{gap:5px}.top .top-inner{gap:8px;padding-inline:14px}}
+@media(min-width:761px) and (max-width:850px){.top .top-menu a:not(.nav-shortcut){font-size:12px}.top .top-menu a.nav-shortcut{width:32px;padding:6px}.top .top-menu{gap:3px}.top .top-right{gap:4px}}
+@media(max-width:760px){.top .top-inner{gap:4px;padding-inline:10px}.top .top-menu{gap:2px}.top .top-right{gap:3px}.top .top-right>*{min-height:35px}.top .top-right .command-trigger{width:34px;height:35px;padding:6px}.top .top-right .small[data-action="resume"]{padding:8px 10px}.top .logo{gap:0}}
+@media(max-width:350px){.top .top-inner{padding-inline:7px;gap:2px}.top .top-menu{gap:0}.top .top-right{gap:2px}.top .top-right .small[data-action="resume"]{padding:7px}.top .resume-top-label{display:none}.top .top-right .small[data-action="resume"] .icon{display:inline-flex}}
+/* Quick Actions: only the results scroll. Close and search remain in view. */
+#commandDialog[open]{display:flex;flex-direction:column;gap:12px;max-height:min(82dvh,720px);overflow:hidden;animation:command-enter .16s ease-out;box-shadow:0 16px 50px #0007}
+#commandDialog::backdrop{background:#060812bc;backdrop-filter:none;animation:none}
+#commandDialog .dialog-top{flex:none;margin:0}
+#commandDialog #commandInput{flex:none;min-height:45px;resize:none}
+#commandDialog #commandList{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scroll-behavior:auto;padding-right:4px}
+#commandDialog .palette-footer{flex:none;margin:0;gap:10px}
+#commandDialog .command-row{min-height:42px}
+body:has(#commandDialog[open]) > :not(dialog),body:has(#commandDialog[open]) > :not(dialog) *{animation-play-state:paused!important}
+@keyframes command-enter{from{opacity:.7;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:420px){#commandDialog[open]{gap:8px;max-height:85dvh;padding:14px}#commandDialog .palette-footer{font-size:10px}}

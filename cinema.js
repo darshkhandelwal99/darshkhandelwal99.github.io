@@ -9,7 +9,7 @@
   surface:{name:"3D feature surface",hint:"Illustrative function surface · drag to orbit"},
   network:{name:"Neural network",hint:"Illustrative signal flow, not a trained model"}
  };
- let mode="sphere",w=0,h=0,pr=1,autoYaw=0,manualYaw=0,manualPitch=0,last=0,hoverX=0,hoverY=0,rx=0,ry=0,frame=0,visible=true,current=[],target=[],manualPause=false,orbitEnabled=true,zoom=1,drag=null,phase=0,edges=[],themeColors=null;
+ let mode="sphere",w=0,h=0,pr=1,autoYaw=0,manualYaw=0,manualPitch=0,last=0,hoverX=0,hoverY=0,rx=0,ry=0,frame=0,visible=true,current=[],target=[],manualPause=false,commandPause=false,orbitEnabled=true,zoom=1,drag=null,phase=0,edges=[],themeColors=null;
  const e=id=>document.getElementById(id);
  function buildScene(shape){let pts=[],links=[];
  if(shape==="network"){
@@ -64,7 +64,7 @@
   }
   if(mode==="network"&&Math.abs(yaw)<1){ctx.font="10px monospace";ctx.textAlign="center";const names=["INPUT","HIDDEN","HIDDEN","OUTPUT"];for(let i=0;i<4;i++){let p=project({x:(i-1.5)*.68,y:-1.01,z:0},scale,cx,cy,yaw,pitch);ctx.fillStyle=rgba(col.muted,.85);ctx.fillText(names[i],p.x,Math.max(12,p.y-2))}}
  }
- function schedule(){if(!frame&&!manualPause&&!reduced&&visible)frame=requestAnimationFrame(t=>{frame=0;render(t,true);schedule()})}
+ function schedule(){if(!frame&&!manualPause&&!commandPause&&!reduced&&visible)frame=requestAnimationFrame(t=>{frame=0;render(t,true);schedule()})}
  function manualRender(){render(performance.now(),false);schedule()}
  function setShape(shape){if(!scenes[shape])return;mode=shape;const scene=buildScene(shape);edges=scene.links;const old=current;target=scene.pts;current=target.map((p,i)=>{const from=old.length?old[Math.min(old.length-1,Math.floor(i*old.length/target.length))]:p;return{x:from.x,y:from.y,z:from.z,g:p.g}});manualYaw=0;manualPitch=0;autoYaw=0;zoom=1;
   if(reduced||manualPause)current=target.map(p=>({...p}));
@@ -84,9 +84,10 @@
  const scene=buildScene(mode);current=scene.pts.map(p=>({...p}));target=scene.pts;edges=scene.links;fit();new ResizeObserver(fit).observe(canvas);
  new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;if(!visible){cancelAnimationFrame(frame);frame=0}else schedule()},{threshold:.03}).observe(canvas);
  new MutationObserver(()=>{readTheme();manualRender()}).observe(root,{attributes:true,attributeFilter:["data-theme","data-palette"]});
+ document.addEventListener("portfolio-command-pause",ev=>{commandPause=!!ev.detail;cancelAnimationFrame(frame);frame=0;if(!commandPause){last=performance.now();schedule()}});
  document.addEventListener("portfolio-motion",ev=>{manualPause=!!ev.detail;cancelAnimationFrame(frame);frame=0;if(manualPause)current=target.map(p=>({...p}));manualRender()});syncCamera();schedule();
  const texts={ds:["Data Scientist in the making.","Turning data into insight.","Building predictive models."],ai:["Building intelligent systems.","Exploring computer vision.","Learning through machine learning."]};let index=0;const role=e("hero-role");
- if(!reduced)setInterval(()=>{if(manualPause||document.body.classList.contains("intro-entrance"))return;const l=document.querySelector(".lens-btn.active")?.dataset.lens||"ds";index=(index+1)%texts[l].length;role.animate([{opacity:1,transform:"translateY(0)"},{opacity:.28,transform:"translateY(-5px)"}],{duration:180,fill:"forwards"}).finished.then(()=>{role.textContent=texts[l][index];role.animate([{opacity:.28,transform:"translateY(5px)"},{opacity:1,transform:"translateY(0)"}],{duration:300,fill:"forwards"})}).catch(()=>{})},4000);
+ if(!reduced)setInterval(()=>{if(manualPause||commandPause||document.body.classList.contains("intro-entrance"))return;const l=document.querySelector(".lens-btn.active")?.dataset.lens||"ds";index=(index+1)%texts[l].length;role.animate([{opacity:1,transform:"translateY(0)"},{opacity:.28,transform:"translateY(-5px)"}],{duration:180,fill:"forwards"}).finished.then(()=>{role.textContent=texts[l][index];role.animate([{opacity:.28,transform:"translateY(5px)"},{opacity:1,transform:"translateY(0)"}],{duration:300,fill:"forwards"})}).catch(()=>{})},4000);
  setTimeout(()=>document.body.classList.remove("intro-entrance"),3200);
  function scroll(){document.body.classList.toggle("scrolled",scrollY>100)}addEventListener("scroll",scroll,{passive:true});scroll();
 })();

@@ -3,12 +3,12 @@
 A responsive, static portfolio showcasing Darsh's résumé-backed projects, technical skills, internship, and certifications.
 
 ## Features
-- Animated, interactive 3D data field with three geometries
+- Animated, interactive 3D data field with five geometries, including a neural network and data surface
 - Project explorer, search, side-by-side comparison, and case-study drawers
 - Four interactive educational ML playgrounds
 - Local, retrieval-based résumé Q&A (no external LLM)
 - Role-adaptive downloadable PDF résumé
-- Light/dark themes and optional ambient animation
+- Light/dark themes, three accent palettes, camera orbit/zoom/reset, and optional ambient animation
 
 The demonstrations use synthetic data and are separate from the original project metrics.
 

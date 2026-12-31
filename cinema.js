@@ -3,14 +3,80 @@
  const root=document.documentElement,canvas=document.getElementById("dataField"),ctx=canvas.getContext("2d"),label=document.getElementById("shapeCaption");if(!ctx)return;
  const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches,N=210,TAU=Math.PI*2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
  const scenes={
+  portrait:{name:"Data to identity",hint:"Real photo · select Portrait to replay"},
   sphere:{name:"Spherical projection",hint:"Spherical point cloud · drag to orbit"},
   helix:{name:"Double helix",hint:"Double helix · drag to orbit"},
   clusters:{name:"Clustered feature space",hint:"Synthetic clusters · drag to orbit"},
   surface:{name:"3D feature surface",hint:"Illustrative function surface · drag to orbit"},
   network:{name:"Neural network",hint:"Illustrative signal flow, not a trained model"}
  };
- let mode="sphere",w=0,h=0,pr=1,autoYaw=0,manualYaw=0,manualPitch=0,last=0,hoverX=0,hoverY=0,rx=0,ry=0,frame=0,visible=true,current=[],target=[],manualPause=false,commandPause=false,orbitEnabled=true,zoom=1,drag=null,phase=0,edges=[],themeColors=null;
+ let mode="portrait",w=0,h=0,pr=1,autoYaw=0,manualYaw=0,manualPitch=0,last=0,hoverX=0,hoverY=0,rx=0,ry=0,frame=0,visible=true,current=[],target=[],manualPause=false,commandPause=false,orbitEnabled=true,zoom=1,drag=null,phase=0,edges=[],themeColors=null;
  const e=id=>document.getElementById(id);
+ const face=new Image(), portraitPoints=[],photoCanvas=document.createElement("canvas");
+ const photoCtx=photoCanvas.getContext("2d",{willReadFrequently:true});
+ let photoReady=false,portraitTime=0,portraitStage="",scenePhotoError=false;
+ const smooth=(a,b,v)=>{const q=clamp((v-a)/(b-a),0,1);return q*q*(3-2*q)};
+ face.onload=()=>{
+   // Source is the owner's actual uploaded photo, not an avatar or generated image.
+   const side=face.naturalWidth*.70,sx=face.naturalWidth*.165,sy=face.naturalHeight*.09;
+   photoCanvas.width=photoCanvas.height=360;
+   photoCtx.drawImage(face,sx,sy,side,side,0,0,360,360);
+   const px=photoCtx.getImageData(0,0,360,360).data,grid=76;
+   for(let j=0;j<grid;j++) for(let i=0;i<grid;i++){
+     const x=(i+.5)/grid*2-1,y=(j+.5)/grid*2-1;
+     if(x*x+y*y>.984)continue;
+     const k=(Math.floor((j+.5)*360/grid)*360+Math.floor((i+.5)*360/grid))*4;
+     portraitPoints.push({x,y,r:px[k],g:px[k+1],b:px[k+2]});
+   }
+   const n=portraitPoints.length;
+   portraitPoints.forEach((p,i)=>{const yy=1-2*(i+.5)/n,a=i*Math.PI*(3-Math.sqrt(5)),rr=Math.sqrt(1-yy*yy);p.sx=Math.cos(a)*rr;p.sy=yy;p.sz=Math.sin(a)*rr;p.seed=(i*0.61803398875)%1;});
+   photoReady=true;portraitTime=0;portraitStage="";manualRender();
+ };
+ face.onerror=()=>{scenePhotoError=true;setShape("sphere")};
+ function renderPortrait(col,cx,cy,scale,dt,moving){
+   if(moving&&photoReady)portraitTime=Math.min(12,portraitTime+dt/1000);
+   const time=(reduced||manualPause)?12:portraitTime;
+   const fill=smooth(1.1,3,time),morph=smooth(2.15,6.5,time),reveal=smooth(6.1,7.6,time);
+   const radius=scale*.96;
+   const stage=time<2.15?"ORBITING":time<6.5?"REASSEMBLING":"IDENTITY";
+   if(stage!==portraitStage){portraitStage=stage;e("hudMode").textContent=stage;e("nodeCount").textContent=stage==="ORBITING"?"210":(portraitPoints.length||210).toLocaleString();label.textContent=stage==="IDENTITY"?"Darsh Khandelwal":stage==="REASSEMBLING"?"Reconstructing portrait":"Spherical projection";e("fieldHint").textContent=stage==="IDENTITY"?"Original photo · tap Portrait to replay":stage==="REASSEMBLING"?"Data points are resolving the image":"Orbiting particles · portrait reveal";}
+   ctx.clearRect(0,0,w,h);
+   const glow=ctx.createRadialGradient(cx,cy,0,cx,cy,radius*1.40);glow.addColorStop(0,rgba(col.a,.10));glow.addColorStop(1,rgba(col.a,0));ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);
+   ctx.save();ctx.translate(cx,cy);
+   for(let i=0;i<2;i++){ctx.save();ctx.rotate((i?1.11:-.40)+autoYaw*.32);ctx.strokeStyle=rgba(i?col.b:col.a,.22);ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(0,0,radius*1.23,radius*.66,0,0,TAU);ctx.stroke();ctx.restore()}
+   ctx.restore();
+   if(!photoReady){return false}
+   // Each dot follows a spherical orbit, then individually settles into a pixel coordinate.
+   const yaw=autoYaw+manualYaw+rx*.35,pitch=manualPitch-.18+ry*.18;
+   const a=col.a.split(",").map(Number),dotSize=Math.max(1,radius*2/76*.49);
+   if(reveal<.999){
+      for(let i=0;i<portraitPoints.length;i++){
+       const p=portraitPoints[i],isCore=i%22===0;
+       if(!isCore&&fill<.015)continue;
+       const s=project({x:p.sx,y:p.sy,z:p.sz,g:0},radius,cx,cy,yaw,pitch);
+       const blend=smooth(2.15+p.seed*.6,5.7+p.seed*.8,time);
+       const arc=Math.sin(blend*Math.PI)*radius*.21;
+       const angle=p.seed*TAU+time*2.1;
+       const x=s.x+(cx+p.x*radius-s.x)*blend + arc*Math.cos(angle),y=s.y+(cy+p.y*radius-s.y)*blend+arc*Math.sin(angle);
+       const r0=isCore?2.3:1.05,size=r0+(dotSize-r0)*blend;
+       const rr=Math.round(a[0]+(p.r-a[0])*blend),gg=Math.round(a[1]+(p.g-a[1])*blend),bb=Math.round(a[2]+(p.b-a[2])*blend);
+       const opacity=(isCore?1:fill)*(1-reveal)*(.51+.49*blend+ Math.max(0,s.z)*.22*(1-blend));
+       ctx.fillStyle="rgba("+rr+","+gg+","+bb+","+clamp(opacity,0,1)+")";
+       ctx.beginPath();ctx.arc(x,y,size,0,TAU);ctx.fill();
+      }
+   }
+   if(reveal>0){
+    ctx.save();ctx.beginPath();ctx.arc(cx,cy,radius,0,TAU);ctx.clip();ctx.globalAlpha=reveal;ctx.drawImage(photoCanvas,cx-radius,cy-radius,radius*2,radius*2);ctx.restore();
+    ctx.strokeStyle=rgba(col.a,reveal*.55);ctx.lineWidth=1.35;ctx.beginPath();ctx.arc(cx,cy,radius,0,TAU);ctx.stroke();
+   }
+   // A sparse halo keeps moving outside the image as the identity resolves.
+   if(morph>.1){
+    for(let i=0;i<48;i++){const angle=i*TAU/48+autoYaw*.95;const rr=radius*(1.10+.10*Math.sin(i*2.4));ctx.fillStyle=rgba(i%8===0?col.b:col.a,(.28+.35*Math.sin(angle)**2)*morph);ctx.beginPath();ctx.arc(cx+rr*Math.cos(angle),cy+rr*Math.sin(angle),i%8===0?2:1.05,0,TAU);ctx.fill()}
+   }
+   return true;
+ }
+ face.src="darsh-portrait.jpg";
+
  function buildScene(shape){let pts=[],links=[];
  if(shape==="network"){
   const sizes=[4,7,7,4],offsets=[];let n=0;
@@ -21,7 +87,7 @@
   for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){let x=(c/(cols-1)*2-1)*1.03,z=(r/(rows-1)*2-1)*1.03,y=.36*Math.sin(x*3.4)*Math.cos(z*3.1)+.18*Math.cos((x+z)*4.5);pts.push({x,y,z,g:r%3});const i=r*cols+c;if(c>0)links.push({a:i-1,b:i,g:r%3});if(r>0)links.push({a:i-cols,b:i,g:r%3})}
  }else{
   for(let i=0;i<N;i++){let x,y,z,f=i/(N-1),g=i%3;
-   if(shape==="sphere"){const y0=1-2*f,a=i*Math.PI*(3-Math.sqrt(5)),r=Math.sqrt(1-y0*y0);x=Math.cos(a)*r;y=y0;z=Math.sin(a)*r}
+   if(shape==="sphere"||shape==="portrait"){const y0=1-2*f,a=i*Math.PI*(3-Math.sqrt(5)),r=Math.sqrt(1-y0*y0);x=Math.cos(a)*r;y=y0;z=Math.sin(a)*r}
    else if(shape==="helix"){const a=f*TAU*3+(i%2)*Math.PI;x=Math.cos(a)*.62;y=(f-.5)*2;z=Math.sin(a)*.62;g=i%2}
    else {const a=i*2.39996,rr=.35*Math.sqrt((i%19+1)/19);x=[-.63,.67,.05][g]+Math.cos(a)*rr;y=[-.36,-.35,.63][g]+Math.sin(a)*rr;z=Math.sin(i*1.73)*rr*1.4}
    pts.push({x,y,z,g})
@@ -36,19 +102,20 @@
  function line(a,b,color,width=1){ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke()}
  function project(p,scale,cx,cy,yaw,pitch){const c=Math.cos(yaw),s=Math.sin(yaw),x=p.x*c+p.z*s,z=-p.x*s+p.z*c,cp=Math.cos(pitch),sp=Math.sin(pitch),y=p.y*cp-z*sp,zz=p.y*sp+z*cp,pers=3.7/(3.7-zz);return{x:cx+x*scale*pers,y:cy+y*scale*pers,z:zz,g:p.g,pers}}
  function render(t,animate){
-  if(!w||!h)return;const dt=Math.min(34,t-last||16);last=t;const moving=animate&&!reduced&&!manualPause;
+  if(!w||!h)return;const elapsed=Math.max(0,t-last||16),dt=Math.min(34,elapsed);last=t;const moving=animate&&!reduced&&!manualPause;
   if(moving){if(orbitEnabled&&!drag)autoYaw+=dt*.00035;phase+=dt*.001;rx+=(hoverX-rx)*.07;ry+=(hoverY-ry)*.07;
    for(let i=0;i<target.length;i++)for(const k of ["x","y","z"])current[i][k]+=(target[i][k]-current[i][k])*.09
   }
   const col=themeColors||{a:"129,233,195",b:"199,246,141",muted:"156,169,167",third:"120,188,240"},C=[col.a,col.b,col.third,col.a],cx=w/2,cy=h/2;
   const base=mode==="network"?Math.min(w*.36,h*.62):mode==="surface"?Math.min(w*.39,h*.45):Math.min(w*.39,h*.43),scale=base*zoom;
+  if(mode==="portrait"&&renderPortrait(col,cx,cy,scale,Math.min(800,elapsed),moving))return;
   const netYaw=mode==="network"?Math.sin(autoYaw*.9)*.57:autoYaw, yaw=manualYaw+netYaw+rx*.47,pitch=manualPitch+(mode==="surface"?-.62:-.18)+ry*.27;
   ctx.clearRect(0,0,w,h);
   const gradient=ctx.createRadialGradient(cx,cy,0,cx,cy,Math.max(1,scale*1.6));gradient.addColorStop(0,rgba(col.a,.09));gradient.addColorStop(1,rgba(col.a,0));ctx.fillStyle=gradient;ctx.fillRect(0,0,w,h);
   // Context lines, separate from the actual projected nodes.
   line({x:cx-scale*1.45,y:cy},{x:cx+scale*1.45,y:cy},rgba(col.muted,.11));
   line({x:cx,y:cy-scale*1.25},{x:cx,y:cy+scale*1.25},rgba(col.muted,.11));
-  if(mode==="sphere"||mode==="helix"){ctx.save();ctx.translate(cx,cy);ctx.rotate(autoYaw*.45-.32);ctx.strokeStyle=rgba(col.a,.19);ctx.beginPath();ctx.ellipse(0,0,scale*1.28,scale*.66,0,0,TAU);ctx.stroke();ctx.rotate(1.47);ctx.strokeStyle=rgba(col.b,.15);ctx.beginPath();ctx.ellipse(0,0,scale*1.26,scale*.53,0,0,TAU);ctx.stroke();ctx.restore()}
+  if(mode==="sphere"||mode==="portrait"||mode==="helix"){ctx.save();ctx.translate(cx,cy);ctx.rotate(autoYaw*.45-.32);ctx.strokeStyle=rgba(col.a,.19);ctx.beginPath();ctx.ellipse(0,0,scale*1.28,scale*.66,0,0,TAU);ctx.stroke();ctx.rotate(1.47);ctx.strokeStyle=rgba(col.b,.15);ctx.beginPath();ctx.ellipse(0,0,scale*1.26,scale*.53,0,0,TAU);ctx.stroke();ctx.restore()}
   const projected=current.map((orig,i)=>{let p=orig;if(mode==="surface"&&moving)p={...orig,y:orig.y+.035*Math.sin(phase*1.1+orig.x*5+orig.z*2)};return {...project(p,scale,cx,cy,yaw,pitch),i}});
   for(let i=0;i<edges.length;i++){const l=edges[i],a=projected[l.a],b=projected[l.b];if(!a||!b)continue;
    let opacity=mode==="network"?.10:mode==="surface"?.30:.055+Math.max(0,(a.z+b.z)/2)*.13;
@@ -66,13 +133,13 @@
  }
  function schedule(){if(!frame&&!manualPause&&!commandPause&&!reduced&&visible)frame=requestAnimationFrame(t=>{frame=0;render(t,true);schedule()})}
  function manualRender(){render(performance.now(),false);schedule()}
- function setShape(shape){if(!scenes[shape])return;mode=shape;const scene=buildScene(shape);edges=scene.links;const old=current;target=scene.pts;current=target.map((p,i)=>{const from=old.length?old[Math.min(old.length-1,Math.floor(i*old.length/target.length))]:p;return{x:from.x,y:from.y,z:from.z,g:p.g}});manualYaw=0;manualPitch=0;autoYaw=0;zoom=1;
+ function setShape(shape){if(!scenes[shape])return;mode=shape;if(shape==="portrait"){portraitTime=0;portraitStage=""}const scene=buildScene(shape);edges=scene.links;const old=current;target=scene.pts;current=target.map((p,i)=>{const from=old.length?old[Math.min(old.length-1,Math.floor(i*old.length/target.length))]:p;return{x:from.x,y:from.y,z:from.z,g:p.g}});manualYaw=0;manualPitch=0;autoYaw=0;zoom=1;
   if(reduced||manualPause)current=target.map(p=>({...p}));
   label.textContent=scenes[shape].name;e("hudMode").textContent=shape==="network"?"NEURAL NET":shape.toUpperCase();e("nodeCount").textContent=target.length;e("fieldHint").textContent=scenes[shape].hint;document.querySelectorAll("[data-shape]").forEach(b=>{let on=b.dataset.shape===shape;b.classList.toggle("active",on);b.setAttribute("aria-pressed",String(on))});syncCamera();manualRender()
  }
  function syncCamera(){e("zoomValue").textContent=Math.round(zoom*100)+"%";e("zoomIn").disabled=zoom>=1.5;e("zoomOut").disabled=zoom<=.7;e("orbitToggle").textContent=orbitEnabled?"Orbit on":"Orbit off";e("orbitToggle").setAttribute("aria-label",orbitEnabled?"Stop automatic orbit":"Start automatic orbit");e("orbitToggle").setAttribute("aria-pressed",String(orbitEnabled))}
  function adjustZoom(mult){zoom=clamp(Math.round((zoom+mult)*100)/100,.7,1.5);syncCamera();manualRender()}
- function reset(){manualYaw=0;manualPitch=0;autoYaw=0;zoom=1;rx=ry=hoverX=hoverY=0;syncCamera();manualRender()}
+ function reset(){if(mode==="portrait"){portraitTime=0;portraitStage=""}manualYaw=0;manualPitch=0;autoYaw=0;zoom=1;rx=ry=hoverX=hoverY=0;syncCamera();manualRender()}
  canvas.addEventListener("pointerdown",ev=>{if(ev.button!==0&&ev.pointerType==="mouse")return;drag={id:ev.pointerId,x:ev.clientX,y:ev.clientY};canvas.setPointerCapture(ev.pointerId);canvas.classList.add("dragging")});
  canvas.addEventListener("pointermove",ev=>{const rect=canvas.getBoundingClientRect();if(drag&&drag.id===ev.pointerId){manualYaw+=(ev.clientX-drag.x)*.009;manualPitch=clamp(manualPitch+(ev.clientY-drag.y)*.006,-1.25,1.25);drag.x=ev.clientX;drag.y=ev.clientY;manualRender()}else if(ev.pointerType==="mouse"){hoverX=(ev.clientX-rect.left)/rect.width*2-1;hoverY=(ev.clientY-rect.top)/rect.height*2-1}});
  function release(ev){if(drag&&drag.id===ev.pointerId){drag=null;canvas.classList.remove("dragging");if(canvas.hasPointerCapture(ev.pointerId))canvas.releasePointerCapture(ev.pointerId)}}canvas.addEventListener("pointerup",release);canvas.addEventListener("pointercancel",release);canvas.addEventListener("pointerleave",()=>{hoverX=hoverY=0});

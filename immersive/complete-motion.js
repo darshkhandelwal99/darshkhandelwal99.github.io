@@ -51,9 +51,7 @@
  replay.onclick=()=>{if(reduced){scrollTo({top:0,behavior:'instant'});return}for(const job of jobs)resetJob(job);performIntro();for(const job of jobs)if(isVisible(job.el))pending.add(job)};
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&introActive)finishIntro()});
  function isVisible(el){const r=el.getBoundingClientRect();return r.bottom>85&&r.top<innerHeight-12}
- const config=[['.hero-stats>span',4],['.hero-copy .description',0],['.intro-text .lead',0],['.intro-text p:not(.lead)',1],['.work .section-heading p',4],['#featured-steel .project-copy p',3],['#featured-segments .project-copy p',1],['#featured-heart .project-copy p:not(.project-small)',2],['.stack .section-heading p',2],['.stack-content p',1],['.contact p',0]];
- if(document.documentElement.classList.contains('editorial'))config.push(['.hero-copy .small',5],['.project-copy .eyebrow',6],['.work .section-heading .eyebrow',7],['.journey .section-heading p',4],['.journey-copy article:first-child p',2],['.journey-copy article:last-child p',6]);
- config.push(['#work .section-head p',4],['#lab .section-head p',1],['#evaluation .section-head p',2],['#experience .timeline p',5]);
+ const config=[['.hero-copy .description',0],['.hero-copy .small',5]];
  const jobs=[];
  if(!reduced)for(const [selector,agent] of config){for(const el of document.querySelectorAll(selector)){
    const text=el.textContent.trim();if(!text)continue;const vis=document.createElement('span');vis.className='typing-visual';vis.setAttribute('aria-hidden','true');

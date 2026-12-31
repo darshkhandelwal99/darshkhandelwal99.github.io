@@ -149,7 +149,7 @@ export async function mountTitle(stage){
  }
  let raf=0,lastFrame=0;const start=performance.now();
  function frame(now){
-  const hold=new URLSearchParams(location.search).get('hold');const t=hold==='portrait'?11.72:hold==='name'?5.65:hold==='title'?8.06:hold==='bar'?1.45:hold==='scan1'?2.16:hold==='scan3'?3.10:hold==='scan5'?4.30:hold==='drop'?5.30:(now-start)/1000;if(now-lastFrame<31){raf=requestAnimationFrame(frame);return}lastFrame=now;
+  const hold=new URLSearchParams(location.search).get('hold');const t=hold==='portrait'?11.72:hold==='name'?5.65:hold==='title'?8.06:hold==='bar'?1.45:hold==='scan1'?2.16:hold==='scan3'?3.10:hold==='scan5'?4.30:hold==='drop'?5.30:(now-start)*1.6/1000;if(now-lastFrame<31){raf=requestAnimationFrame(frame);return}lastFrame=now;
   if(wide()&&renderedFinal&&t>=11.3&&dots){raf=requestAnimationFrame(frame);return}
   const desktop=wide();
   if(desktop&&!dots&&t>.2&&t<2)samplePortrait();

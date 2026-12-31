@@ -6,7 +6,7 @@
  const old=footer.querySelector('#portraitMode');if(old){old.before(modeControls);modeControls.append(old)}
  const replay=document.createElement('button');replay.id='replayIntro';replay.type='button';replay.textContent='Replay intro';modeControls.append(replay);
  const cue=document.createElement('span');cue.className='motion-hint';cue.innerHTML='<strong>Build motion</strong> · animated cursors';modeControls.append(cue);
- const referenceMode=true; const realTitle=(referenceMode?import('./reveal-tracks.js?v=9'):import('./stage.js?v=fonts2')).catch(()=>null); let stopTitle=null;
+ const referenceMode=true; const realTitle=(referenceMode?import('./reveal-tracks.js?v=10'):import('./stage.js?v=fonts2')).catch(()=>null); let stopTitle=null;
  let introActive=false,loader=null,finishTimeout=null,cleanupTimeout=null,activeJobs=new Set(),pending=new Set();
  const names=[['PROFILE','#82d4ff'],['DATA','#a7f0cb'],['ML','#ffd16c'],['VISION','#f2a5d9'],['REVIEW','#ff8f6b'],['TYPE','#bfa5ff'],['LAYOUT','#f5c56d'],['UI','#f6a5b6']];
  const cursors=names.map(([name,color])=>{const c=document.createElement('div');c.className='agent-cursor';c.style.setProperty('--agent-color',color);c.setAttribute('aria-hidden','true');const a=document.createElement('span');a.className='agent-arrow';const l=document.createElement('span');l.className='agent-label';l.textContent=name;c.append(a,l);document.body.append(c);return {el:c,color,owner:null,timer:0}});
@@ -39,7 +39,7 @@
       if(!dispose){if(referenceMode&&loader===currentLoader&&introActive)finishIntro();return}
       if(loader!==currentLoader||!introActive){dispose();return}
       stopTitle=dispose;
-      if(referenceMode){currentLoader.classList.remove('reference-loading');currentLoader.removeAttribute('aria-busy');clearTimeout(finishTimeout);finishTimeout=setTimeout(finishIntro,still?30000:12700)}
+      if(referenceMode){currentLoader.classList.remove('reference-loading');currentLoader.removeAttribute('aria-busy');clearTimeout(finishTimeout);finishTimeout=setTimeout(finishIntro,still?30000:8000)}
     }catch{if(referenceMode&&loader===currentLoader&&introActive)finishIntro()}
   });
  }

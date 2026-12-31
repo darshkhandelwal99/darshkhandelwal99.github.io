@@ -128,7 +128,7 @@ html.complete[data-theme=light] .contact p{color:var(--muted)}
  html.complete .classic-core .project-tools,.complete .classic-core .filters{max-width:100%;min-width:0}
  html.complete .classic-core .project-search input{min-width:0;width:100%}
  html.complete .classic-core .project-tool-actions{flex-wrap:wrap;max-width:100%}
- html.complete .dock{max-width:calc(100vw - 14px);visibility:hidden;opacity:0}
+ html.complete .dock{max-width:calc(100vw - 14px)}
  html.complete body.scrolled .dock{visibility:visible;opacity:1;transform:translateX(-50%)}
  html.complete .agent-cursor{max-width:100px}
  html.complete .contact .actions{max-width:100%}
@@ -271,7 +271,11 @@ html.complete .lab-panel h3{font-size:30px;line-height:1.15;margin:12px 0}
 html.complete .lab-panel .chart-wrap svg{width:100%;max-width:100%}
 html.complete .lab-panel .lab-control{flex-wrap:wrap}
 html.complete .lab-panel .workflow-card{opacity:1;transform:none}
-@media(min-width:1000px){html.complete .dock{display:none!important}html.complete body.complete-page{padding-bottom:0}}
+/* Keep the compact floating dock available at all viewport widths. */
+html.complete body:not(.motion-intro) .dock{display:flex;visibility:visible;opacity:1;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom))}
+html.complete body.complete-page{padding-bottom:calc(94px + env(safe-area-inset-bottom))}
+@media(max-width:360px){html.complete .dock{gap:2px;padding:5px}html.complete .dock button{min-width:39px;padding-inline:3px}}
+@media print{html.complete .dock{display:none!important}}
 @media(max-width:800px){html.complete .organized-core #work .project-grid,html.complete .organized-core .skill-grid,html.complete .organized-certs{grid-template-columns:minmax(0,1fr)}html.complete .organized-core #work .compact-project{min-height:100px;gap:12px;padding:16px}html.complete .organized-core .section h2{margin-bottom:20px}html.complete .organized-certs .cert-action{display:none}html.complete .organized-lab{padding:16px;width:calc(100vw - 16px);max-height:calc(100dvh - 16px)}html.complete .lab-panel .lab-card,html.complete .lab-panel .workflow-card{padding:14px}html.complete .lab-tabs button{font-size:13px;padding:9px}html.complete .lab-panel .lab-card .tile-head{flex-wrap:wrap}html.complete .contact.section{padding:44px 5vw 66px}}
 html.complete .about-meta .text-button{display:inline-flex;align-items:center;gap:7px;margin:0;padding:0;color:var(--accent);font-size:14px}
 html.complete .organized-core .organized-section{padding-block:clamp(40px,5vw,68px)}

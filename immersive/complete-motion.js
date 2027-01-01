@@ -72,3 +72,58 @@
   performIntro();
  }else{document.documentElement.classList.remove('reference-boot');if(reduced)replay.style.display='none';else replay.disabled=true;}
 })();
+
+
+/* Restore the classic rotating headline decoder in the immersive hero. */
+(()=>{
+ const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+ const words={ds:["Data Scientist in the making.","Turning data into insight.","Building predictive models."],ai:["Building intelligent systems.","Exploring computer vision.","Learning through machine learning."]};
+ const role=document.getElementById("hero-role"),glyphs="<>/\\[]{}?+=—_*#%";const jobs=new Map();let roleIndex=0,activeLens="ds",heroVisible=true;
+ let commandPause=false;
+ const isMotionOff=()=>reduced||document.body.classList.contains("motion-paused")||document.body.classList.contains("motion-intro")||commandPause||document.hidden;
+ function stopDecode(el,settle=true){
+  const job=jobs.get(el);if(!job)return;clearTimeout(job.timer);jobs.delete(el);
+  if(el.firstElementChild===job.cells[0]?.node&&settle)el.textContent=job.target;el.classList.remove("is-decoding");if(el===role)el.removeAttribute("aria-label")
+ }
+ function decode(el,target,{stagger=34,duration=760,startDelay=0,from=""}={}){
+  stopDecode(el,false);if(isMotionOff()){el.textContent=target;return}
+  const letters=Array.from(target),old=Array.from(from),cells=[],fragment=document.createDocumentFragment();
+  letters.forEach((letter,i)=>{const cell=document.createElement("span");cell.className="decode-cell";cell.textContent=letter;cell.setAttribute("aria-hidden","true");
+   if(letter===" "){cell.classList.add("decode-space")}else{
+    const same=old[i]===letter;cell.dataset.glyph=old[i]||glyphs[Math.floor(Math.random()*glyphs.length)];cell.classList.toggle("decode-dud",!same);if(same)cell.classList.add("decode-resolved");
+   }
+   cells.push({node:cell,letter,same:old[i]===letter});fragment.appendChild(cell);
+  });
+  el.replaceChildren(fragment);el.classList.add("is-decoding");if(el===role)el.setAttribute("aria-label",target);
+  let started=performance.now()+startDelay;
+  const job={target,cells,timer:0};jobs.set(el,job);
+  function tick(){
+   if(jobs.get(el)!==job)return;
+   if(el.firstElementChild!==cells[0]?.node){el.classList.remove("is-decoding");if(el===role)el.removeAttribute("aria-label");jobs.delete(el);return}
+   if(isMotionOff()){stopDecode(el,true);return}
+   const elapsed=performance.now()-started;
+   if(elapsed>=duration+(letters.length-1)*stagger){stopDecode(el,true);return}
+   for(let i=0;i<cells.length;i++){const c=cells[i];if(c.letter===" "||c.same)continue;const phase=elapsed-i*stagger;
+    if(phase>=duration){c.node.classList.add("decode-resolved");c.node.classList.remove("decode-dud")}
+    else if(phase>=0)c.node.dataset.glyph=glyphs[Math.floor(Math.random()*glyphs.length)];
+   }
+   job.timer=setTimeout(tick,40)
+  }
+  tick();
+ }
+ const finishDecodes=()=>{for(const el of [...jobs.keys()])stopDecode(el,true)};
+ function motionChanged(ev){if(ev.type==="portfolio-command-pause")commandPause=!!ev.detail;if(isMotionOff())finishDecodes()}
+ document.addEventListener("portfolio-motion",motionChanged);document.addEventListener("portfolio-command-pause",motionChanged);document.addEventListener("visibilitychange",()=>{if(document.hidden)finishDecodes()});
+ new IntersectionObserver(entries=>{heroVisible=entries[0].isIntersecting;if(!heroVisible)stopDecode(role,true)},{threshold:.03}).observe(role);
+ if(!reduced&&!document.body.classList.contains("motion-paused")){
+  setTimeout(()=>{if(!isMotionOff())decode(role,role.textContent,{stagger:17,duration:420})},1330);
+ }
+ if(!reduced)setInterval(()=>{
+  if(isMotionOff()||!heroVisible||document.documentElement.classList.contains("reference-boot"))return;
+  const nextLens=document.querySelector(".lens-btn.active")?.dataset.lens||"ds";
+  if(nextLens!==activeLens){activeLens=nextLens;roleIndex=0}
+  const previous=role.textContent;roleIndex=(roleIndex+1)%words[activeLens].length;
+  const target=words[activeLens][roleIndex];decode(role,target,{from:previous,stagger:17,duration:435});
+ },3600);
+
+})();

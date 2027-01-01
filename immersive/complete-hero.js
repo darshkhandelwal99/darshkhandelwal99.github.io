@@ -2,7 +2,39 @@
 'use strict';
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $=s=>document.querySelector(s),hero=$('.hero'),fx=$('#portraitFX'),fxCtx=fx.getContext('2d'),portrait=$('#cutout'),pc=portrait.getContext('2d',{willReadFrequently:true});
-const scatterCanvas=document.createElement('canvas');scatterCanvas.id='heroScatter';scatterCanvas.setAttribute('aria-hidden','true');fx.parentElement.append(scatterCanvas);const scatterCtx=scatterCanvas.getContext('2d');
+let scatterCanvas=document.createElement('canvas');scatterCanvas.id='heroScatter';scatterCanvas.setAttribute('aria-hidden','true');fx.parentElement.append(scatterCanvas);// GPU point renderer: one vertex-buffer update and one draw per frame.
+// Canvas fallback retains the same easing, with cached colors and small rects.
+let gl=null,gpu=null,scatterCtx=null;
+try{
+ gl=scatterCanvas.getContext('webgl',{alpha:true,antialias:false,premultipliedAlpha:true,depth:false,stencil:false,preserveDrawingBuffer:false});
+ if(gl){
+  const shader=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s};
+  const prog=gl.createProgram();gl.attachShader(prog,shader(gl.VERTEX_SHADER,`
+   attribute vec2 aPos;attribute vec4 aColor;attribute float aSize;
+   uniform vec2 uViewport;uniform float uDpr;varying vec4 vColor;
+   void main(){gl_Position=vec4(aPos/uViewport*vec2(2.,-2.)+vec2(-1.,1.),0.,1.);gl_PointSize=aSize*uDpr;vColor=aColor;}
+  `));gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,`
+   precision mediump float;varying vec4 vColor;
+   void main(){float d=length(gl_PointCoord-vec2(.5));float alpha=(1.-smoothstep(.34,.5,d))*vColor.a;gl_FragColor=vec4(vColor.rgb*alpha,alpha);}
+  `));gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));
+  const buffer=gl.createBuffer();gl.useProgram(prog);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+  for(const [name,size,offset] of [['aPos',2,0],['aColor',4,8],['aSize',1,24]]){const loc=gl.getAttribLocation(prog,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,28,offset);}
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.clearColor(0,0,0,0);
+  gpu={prog,buffer,view:gl.getUniformLocation(prog,'uViewport'),dpr:gl.getUniformLocation(prog,'uDpr'),data:new Float32Array(0)};
+ }
+}catch(e){console.warn('Particle acceleration unavailable:',e.message);gpu=null}
+if(!gpu){ // A canvas cannot change context type after WebGL initialized.
+ if(gl){const replacement=document.createElement('canvas');replacement.id=scatterCanvas.id;replacement.setAttribute('aria-hidden','true');scatterCanvas.replaceWith(replacement);scatterCanvas=replacement;gl=null}
+ scatterCtx=scatterCanvas.getContext('2d');
+}
+function clearParticleLayer(){if(gpu){gl.clear(gl.COLOR_BUFFER_BIT)}else scatterCtx?.clearRect(0,0,W,H)}
+function renderParticles(count){
+ if(!gpu||!count)return;
+ gl.useProgram(gpu.prog);gl.bindBuffer(gl.ARRAY_BUFFER,gpu.buffer);
+ gl.uniform2f(gpu.view,Math.max(1,W),Math.max(1,H));gl.uniform1f(gpu.dpr,scatterDpr);
+ gl.bufferSubData(gl.ARRAY_BUFFER,0,gpu.data.subarray(0,count*7));gl.drawArrays(gl.POINTS,0,count);
+}
+
 const img=new Image();let ready=false,points=[],W=0,H=0,dpr=1,start=performance.now(),pointer={x:0,y:0},target={x:0,y:0};
 img.onload=()=>{
  // Directly use the original photo. Only the displayed alpha and color treatment are stylized.
@@ -47,25 +79,30 @@ img.onerror=()=>{$('.photo-fallback').style.opacity='1'};img.src='darsh-portrait
 // are overwritten; the full-quality original is always restored on exit.
 let scatterPoints=[],scatterSample=null,scatterDpr=1,scatterAmount=0,scatterLast=0;
 let scatterPointer={x:0,y:0,on:false,touch:false,id:null,until:0};
+let smoothPointer={x:0,y:0,initialized:false},scatterBox=null,lastOpacity=-1;
 const clamp01=n=>Math.max(0,Math.min(1,n));
 function sampleScatter(){
- if(!ready||!scatterCtx||reduced)return;
+ if(!ready||(!gpu&&!scatterCtx)||reduced)return;
  const m=document.createElement('canvas'),coarse=matchMedia('(pointer:coarse)').matches;
- m.width=coarse||innerWidth<760?104:152;m.height=Math.max(1,Math.round(m.width*portrait.height/portrait.width));
+ m.width=gpu?(coarse||innerWidth<760?104:142):(coarse||innerWidth<760?87:100);m.height=Math.max(1,Math.round(m.width*portrait.height/portrait.width));
  const c=m.getContext('2d',{willReadFrequently:true});c.drawImage(portrait,0,0,m.width,m.height);
  const rgba=c.getImageData(0,0,m.width,m.height).data;scatterSample={w:m.width,h:m.height,rgba};scatterPoints=[];
  for(let y=0;y<m.height;y++)for(let x=0;x<m.width;x++){
   const k=(y*m.width+x)*4,a=rgba[k+3]/255;if(a<.48)continue;
   let hash=(Math.imul(x+1,374761393)+Math.imul(y+1,668265263))|0;hash=Math.imul(hash^(hash>>>13),1274126177);const seed=((hash^(hash>>>16))>>>0)/4294967296;
   const u=(x+.5+(seed-.5)*.38)/m.width,v=(y+.5+((seed*17.31)%1-.5)*.38)/m.height,r=rgba[k],g=rgba[k+1],b=rgba[k+2],gray=Math.round(Math.max(0,Math.min(255,((.2126*r+.7152*g+.0722*b-128)*1.22+128)*.89)));
-  scatterPoints.push({u,v,r,g,b,gray,a,seed,ox:0,oy:0});
+  const theta=seed*Math.PI*2;
+  scatterPoints.push({u,v,r,g,b,gray,a,seed,ox:0,oy:0,ct:Math.cos(theta),st:Math.sin(theta),ct3:Math.cos(theta*3),st3:Math.sin(theta*3),color:'rgb('+r+','+g+','+b+')',monoColor:'rgb('+gray+','+gray+','+gray+')'});
  }
+ if(gpu){gpu.data=new Float32Array(scatterPoints.length*7);gl.bindBuffer(gl.ARRAY_BUFFER,gpu.buffer);gl.bufferData(gl.ARRAY_BUFFER,gpu.data.byteLength,gl.DYNAMIC_DRAW)}
+ scatterBox=imageRect();
 }
 function scatterFit(){
- if(!scatterCtx)return;const r=fx.getBoundingClientRect();
- scatterDpr=Math.min(2.5,Math.max(1.5,devicePixelRatio||1));
+ if(!gpu&&!scatterCtx)return;const r=fx.getBoundingClientRect();
+ scatterDpr=Math.min(2,Math.max(1,devicePixelRatio||1));
  scatterCanvas.width=Math.max(1,Math.round(r.width*scatterDpr));scatterCanvas.height=Math.max(1,Math.round(r.height*scatterDpr));
- scatterCtx.setTransform(scatterDpr,0,0,scatterDpr,0,0);
+ if(gpu)gl.viewport(0,0,scatterCanvas.width,scatterCanvas.height);else scatterCtx.setTransform(scatterDpr,0,0,scatterDpr,0,0);
+ scatterBox=imageRect();
 }
 function imageRect(){
  const a=fx.getBoundingClientRect(),b=portrait.getBoundingClientRect();
@@ -76,8 +113,9 @@ function imageRect(){
 function canScatter(){return ready&&scatterPoints.length&&!reduced&&!document.body.classList.contains('motion-intro')&&!document.body.classList.contains('motion-paused')}
 function locateScatter(e){
  if(!canScatter()||e.target.closest('a,button,input,textarea,dialog,select')){scatterPointer.on=false;return false}
- const b=imageRect(),x=e.clientX-b.ax,y=e.clientY-b.ay,u=(x-b.x)/b.w,v=(y-b.y)/b.h;
+ const b=scatterBox||imageRect(),x=e.clientX-b.ax,y=e.clientY-b.ay,u=(x-b.x)/b.w,v=(y-b.y)/b.h;
  scatterPointer.x=x;scatterPointer.y=y;
+ if(!smoothPointer.initialized){smoothPointer.x=x;smoothPointer.y=y;smoothPointer.initialized=true;}
  if(u<0||u>1||v<0||v>1||!scatterSample){scatterPointer.on=false;return false}
  const {w,h,rgba}=scatterSample,px=Math.min(w-1,Math.max(0,Math.floor(u*w))),py=Math.min(h-1,Math.max(0,Math.floor(v*h)));
  // React to the actual person, not the empty transparent corners of the cutout.
@@ -87,44 +125,46 @@ function locateScatter(e){
 function clearScatter(immediate=false){
  scatterPointer.on=false;scatterPointer.touch=false;scatterPointer.id=null;scatterPointer.until=0;
  if(immediate){
-  scatterAmount=0;hero.classList.remove('portrait-scattering');hero.style.removeProperty('--portrait-opacity');
-  scatterCanvas.style.opacity='0';scatterCtx?.clearRect(0,0,W,H);
+  scatterAmount=0;smoothPointer.initialized=false;lastOpacity=-1;scatterLast=0;hero.classList.remove('portrait-scattering');hero.style.removeProperty('--portrait-opacity');
+  scatterCanvas.style.opacity='0';clearParticleLayer();
   scatterPoints.forEach(p=>{p.ox=0;p.oy=0});
  }
 }
 function drawScatter(t){
- if(!scatterCtx||!canScatter()){if(scatterAmount>0)clearScatter(true);return}
- if(scatterLast&&t-scatterLast<25)return;const dt=Math.max(8,Math.min(48,t-(scatterLast||t-16)));scatterLast=t;
+ if((!gpu&&!scatterCtx)||!canScatter()){if(scatterAmount>0)clearScatter(true);return}
  const engaged=scatterPointer.on||t<scatterPointer.until;
- if(!engaged&&scatterAmount<.012){if(scatterAmount>0)clearScatter(true);return}
- scatterAmount+=(Number(engaged)-scatterAmount)*Math.min(1,dt*.011);
- const box=imageRect(),radius=Math.min(box.w,box.h)*.46,mono=!hero.classList.contains('color'),ease=Math.min(1,dt*.013);
- hero.classList.add('portrait-scattering');
- // Crossfade the vector-like, moving particles with the unmodified HD photo.
- hero.style.setProperty('--portrait-opacity',String(Math.max(0,1-scatterAmount*1.15)));
- scatterCanvas.style.opacity=String(clamp01(scatterAmount*1.3));
- scatterCtx.clearRect(0,0,W,H);
- const spacing=box.w/(scatterSample?.w||152),size=Math.max(.62,Math.min(2.0,spacing*.34));
- const fadeStart=innerWidth<=760?.55:.67;
+ if(!engaged&&scatterAmount<.008){if(scatterAmount>0)clearScatter(true);scatterLast=0;return}
+ // Frame-time easing is independent of refresh rate, including dropped frames.
+ const dt=Math.max(1,Math.min(50,t-(scatterLast||t-16.7)));scatterLast=t;
+ scatterAmount+=(Number(engaged)-scatterAmount)*(1-Math.exp(-dt/92));
+ const pointerEase=1-Math.exp(-dt/34);
+ smoothPointer.x+=(scatterPointer.x-smoothPointer.x)*pointerEase;smoothPointer.y+=(scatterPointer.y-smoothPointer.y)*pointerEase;
+ const box=scatterBox||imageRect(),radius=Math.min(box.w,box.h)*.46,mono=!hero.classList.contains('color'),ease=1-Math.exp(-dt/68);
+ if(!hero.classList.contains('portrait-scattering'))hero.classList.add('portrait-scattering');
+ if(Math.abs(scatterAmount-lastOpacity)>.002){hero.style.setProperty('--portrait-opacity',String(Math.max(0,1-scatterAmount*1.15)));scatterCanvas.style.opacity=String(clamp01(scatterAmount*1.3));lastOpacity=scatterAmount;}
+ clearParticleLayer();
+ const spacing=box.w/(scatterSample?.w||142),size=Math.max(.62,Math.min(2,spacing*.34));
+ const fadeStart=innerWidth<=760?.55:.67,fadeDenom=.98-fadeStart,invRadius=1/Math.max(1,radius),engage=engaged?1:0;
+ const s1=Math.sin(t*.0014),c1=Math.cos(t*.0014),s2=Math.sin(t*.002),c2=Math.cos(t*.002);
+ const vertices=gpu?.data;let count=0;
+ let cachedColor='',cachedAlpha=-1;
  for(const p of scatterPoints){
-  const bx=box.x+p.u*box.w,by=box.y+p.v*box.h,dx=bx-scatterPointer.x,dy=by-scatterPointer.y,dist=Math.hypot(dx,dy);
-  const f=engaged?Math.pow(Math.max(0,1-dist/radius),1.6):0,theta=p.seed*Math.PI*2;
-  const ux=dist>.01?dx/dist:Math.cos(theta),uy=dist>.01?dy/dist:Math.sin(theta);
-  // Vary the displacement per original pixel rather than compressing
-  // the face into one hard ring; the result is an organic particle cloud.
-  const push=radius*f*(.32+.60*p.seed),tangent=radius*f*.35*Math.sin(theta*3+t*.0014);
-  const tx=ux*push-uy*tangent+Math.sin(theta+t*.002)*f*radius*.075;
-  const ty=uy*push+ux*tangent+Math.cos(theta+t*.002)*f*radius*.075;
+  const bx=box.x+p.u*box.w,by=box.y+p.v*box.h,dx=bx-smoothPointer.x,dy=by-smoothPointer.y,distSq=dx*dx+dy*dy;
+  let f=0,tx=0,ty=0;
+  if(engage&&distSq<radius*radius){const dist=Math.sqrt(distSq),falloff=1-dist*invRadius;f=falloff*falloff;
+   const ux=dist>.01?dx/dist:p.ct,uy=dist>.01?dy/dist:p.st;
+   const push=radius*f*(.32+.60*p.seed),tangent=radius*f*.35*(p.st3*c1+p.ct3*s1);
+   tx=ux*push-uy*tangent+(p.st*c2+p.ct*s2)*f*radius*.075;
+   ty=uy*push+ux*tangent+(p.ct*c2-p.st*s2)*f*radius*.075;
+  }
   p.ox+=(tx-p.ox)*ease;p.oy+=(ty-p.oy)*ease;
-  const lower=1-clamp01((p.v-fadeStart)/(.98-fadeStart));if(lower<.025)continue;
-  const glow=f*.22,rr=(mono?p.gray:p.r),gg=(mono?p.gray:p.g),bb=(mono?p.gray:p.b);
-  const mix=(q,d)=>Math.round(q+(d-q)*glow);
-  scatterCtx.globalAlpha=lower*p.a*(.70+p.seed*.3);
-  scatterCtx.fillStyle='rgb('+mix(rr,255)+','+mix(gg,111)+','+mix(bb,72)+')';
-  const x=bx+p.ox,y=by+p.oy,r=size+f*.55;
-  scatterCtx.beginPath();scatterCtx.arc(x,y,r,0,Math.PI*2);scatterCtx.fill();
+  const lower=1-clamp01((p.v-fadeStart)/fadeDenom);if(lower<.025)continue;
+  const alpha=lower*p.a*(.70+p.seed*.3),x=bx+p.ox,y=by+p.oy,r=size+f*.55;
+  if(vertices){const glow=f*.22,rr=mono?p.gray:p.r,gg=mono?p.gray:p.g,bb=mono?p.gray:p.b,i=count++*7;
+   vertices[i]=x;vertices[i+1]=y;vertices[i+2]=(rr+(255-rr)*glow)/255;vertices[i+3]=(gg+(111-gg)*glow)/255;vertices[i+4]=(bb+(72-bb)*glow)/255;vertices[i+5]=alpha;vertices[i+6]=r*2;
+  }else{const color=mono?p.monoColor:p.color,aq=Math.round(alpha*16)/16;if(color!==cachedColor){scatterCtx.fillStyle=color;cachedColor=color}if(aq!==cachedAlpha){scatterCtx.globalAlpha=aq;cachedAlpha=aq}scatterCtx.fillRect(x-r,y-r,r*2,r*2)}
  }
- scatterCtx.globalAlpha=1;
+ if(gpu)renderParticles(count);else scatterCtx.globalAlpha=1;
 }
 // Keep touch events routed to the portrait while a finger moves, even
 // when it crosses a transparent edge. Only the portrait surface captures
@@ -153,10 +193,11 @@ document.addEventListener('portfolio-motion',e=>{if(e.detail)clearScatter(true)}
 function fit(){const r=fx.getBoundingClientRect();scatterFit();W=r.width;H=r.height;dpr=Math.min(2,devicePixelRatio||1);fx.width=Math.ceil(W*dpr);fx.height=Math.ceil(H*dpr);fxCtx.setTransform(dpr,0,0,dpr,0,0);points=Array.from({length:320},(_,i)=>({a:(i*2.39996)%(Math.PI*2),r:.30+((i*97)%100)/180,p:(i*71)%100/100,sz:.45+(i%5)*.24}))}
 new ResizeObserver(fit).observe(fx);fit();
 let visible=true;new IntersectionObserver(es=>{visible=es[0].isIntersecting;if(!visible)clearScatter(true)}).observe(hero);
-function loop(t){if(visible){pointer.x+=(target.x-pointer.x)*.05;pointer.y+=(target.y-pointer.y)*.05;hero.style.setProperty('--px',pointer.x*12+'px');hero.style.setProperty('--py',pointer.y*7+'px');fxCtx.clearRect(0,0,W,H);let cx=W*.5,cy=H*.45,s=Math.min(W,H),age=(t-start)/1000;for(const p of points){const a=p.a+age*.095*(p.p+.35),r=p.r*s;const x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r*.75;fxCtx.fillStyle=p.p>.8?'rgba(255,106,53,.64)':'rgba(230,226,215,'+(.12+p.p*.32)+')';fxCtx.beginPath();fxCtx.arc(x,y,p.sz,0,Math.PI*2);fxCtx.fill();}if(ready&&age<2.5){const yy=H*Math.min(1,age/2.5);const g=fxCtx.createLinearGradient(0,yy-30,0,yy+30);g.addColorStop(0,'transparent');g.addColorStop(.5,'rgba(255,106,53,.5)');g.addColorStop(1,'transparent');fxCtx.fillStyle=g;fxCtx.fillRect(0,yy-30,W,60)}}drawScatter(t);if(!reduced)requestAnimationFrame(loop)}
+let lastAmbient=0;
+function loop(t){if(visible&&(!lastAmbient||t-lastAmbient>=32)){lastAmbient=t;pointer.x+=(target.x-pointer.x)*.05;pointer.y+=(target.y-pointer.y)*.05;hero.style.setProperty('--px',pointer.x*12+'px');hero.style.setProperty('--py',pointer.y*7+'px');fxCtx.clearRect(0,0,W,H);let cx=W*.5,cy=H*.45,s=Math.min(W,H),age=(t-start)/1000;for(const p of points){const a=p.a+age*.095*(p.p+.35),r=p.r*s;const x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r*.75;fxCtx.fillStyle=p.p>.8?'rgba(255,106,53,.64)':'rgba(230,226,215,'+(.12+p.p*.32)+')';fxCtx.beginPath();fxCtx.arc(x,y,p.sz,0,Math.PI*2);fxCtx.fill();}if(ready&&age<2.5){const yy=H*Math.min(1,age/2.5);const g=fxCtx.createLinearGradient(0,yy-30,0,yy+30);g.addColorStop(0,'transparent');g.addColorStop(.5,'rgba(255,106,53,.5)');g.addColorStop(1,'transparent');fxCtx.fillStyle=g;fxCtx.fillRect(0,yy-30,W,60)}}drawScatter(t);if(!reduced)requestAnimationFrame(loop)}
 requestAnimationFrame(loop);hero.addEventListener('pointermove',e=>{if(reduced||e.pointerType==='touch')return;const r=hero.getBoundingClientRect();target.x=(e.clientX-r.left)/r.width*2-1;target.y=(e.clientY-r.top)/r.height*2-1});hero.addEventListener('pointerleave',()=>{target.x=target.y=0});
 $('#portraitMode').onclick=e=>{let on=hero.classList.toggle('color');e.currentTarget.setAttribute('aria-pressed',String(on));e.currentTarget.textContent=on?'Monochrome portrait':'Color portrait'};
 const obs=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');obs.unobserve(e.target)}}),{threshold:.08});document.querySelectorAll('.reveal').forEach(e=>obs.observe(e));
-window.addEventListener('scroll',()=>{$('.progress').style.width=Math.min(100,scrollY/Math.max(1,document.documentElement.scrollHeight-innerHeight)*100)+'%'},{passive:true});
+window.addEventListener('scroll',()=>{if(visible)scatterBox=imageRect();$('.progress').style.width=Math.min(100,scrollY/Math.max(1,document.documentElement.scrollHeight-innerHeight)*100)+'%'},{passive:true});
 
 })();
